@@ -15,3 +15,8 @@ dist/
 
 # macOS
 .DS_Store
+
+# Local project planning
+/phases/
+/AGENTS.md
+/PROJECT_PLAN.md

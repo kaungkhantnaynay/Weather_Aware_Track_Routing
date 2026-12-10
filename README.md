@@ -19,6 +19,7 @@ A prototype for comparing truck routes using weather forecasts at checkpoints.
 - Rain, showers, and snowfall are amounts for the preceding hour.
 - Forecast timestamps are handled in UTC.
 - Missing required forecast values must not be scored as zero.
+- Forecasts for identical coordinates are cached for 15 minutes in Django's local cache.
 
 ## Still to verify
 

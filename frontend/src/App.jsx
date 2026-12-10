@@ -28,6 +28,33 @@ function rainColor(rain) {
 
 function App() {
   const [hour, setHour] = useState(0);
+  const [cityQuery, setCityQuery] = useState("");
+  const [cities, setCities] = useState([]);
+  const [selectedCity, setSelectedCity] = useState(null);
+  const [searchMessage, setSearchMessage] = useState("");
+
+  async function handleCitySearch(event) {
+    event.preventDefault();
+    setSelectedCity(null);
+    setCities([]);
+    setSearchMessage("Searching...");
+
+    try {
+      const response = await fetch(
+        `/api/cities/?q=${encodeURIComponent(cityQuery.trim())}`
+      );
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "City search failed.");
+      }
+
+      setCities(data.cities);
+      setSearchMessage(data.cities.length ? "" : "No cities found.");
+    } catch (error) {
+      setSearchMessage(error.message);
+    }
+  }
 
     const [apiStatus, setApiStatus] = useState("Checking Django...");
 
@@ -48,6 +75,43 @@ function App() {
       <h1>Routecast map test</h1>
       <p>Sample overlay values — not a weather forecast.</p>
       <p>Backend: {apiStatus}</p>
+
+            <form onSubmit={handleCitySearch}>
+        <label htmlFor="city-search">Search for a city</label>
+        <br />
+        <input
+          id="city-search"
+          value={cityQuery}
+          onChange={(event) => setCityQuery(event.target.value)}
+          placeholder="For example, Dallas"
+        />
+        <button type="submit">Search</button>
+      </form>
+
+      <p role="status">{searchMessage}</p>
+
+      <ul>
+        {cities.map((city) => (
+          <li key={`${city.name}-${city.latitude}-${city.longitude}`}>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedCity(city);
+                setCities([]);
+              }}
+            >
+              {city.name}
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      {selectedCity && (
+        <p>
+          Selected: {selectedCity.name} ({selectedCity.latitude},{" "}
+          {selectedCity.longitude})
+        </p>
+      )}
 
       <label htmlFor="forecast-hour">Sample forecast hour: +{hour}h</label>
       <br />
