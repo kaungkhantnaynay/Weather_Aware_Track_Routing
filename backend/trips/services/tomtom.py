@@ -7,33 +7,31 @@ from datetime import timezone
 class TomTomKeyMissing(Exception):
     pass
 
-def search_cities(query):
+def _request_json(base_url, parameters):
     api_key = os.environ.get("TOMTOM_API_KEY")
 
     if not api_key:
         raise TomTomKeyMissing("TomTom API key is missing.")
 
+    url = base_url + "?" + urlencode({**parameters, "key": api_key})
+
+    with urlopen(url, timeout=15) as response:
+        return json.load(response)
+
+
+def search_cities(query):
     encoded_query = quote(query, safe="")
     base_url = f"https://api.tomtom.com/search/2/search/{encoded_query}.json"
 
     parameters = {
-        "key": api_key,
         "countrySet": "US",
         "entityTypeSet": "Municipality",
         "limit": 5,
     }
 
-    url = f"{base_url}?{urlencode(parameters)}"
-
-    with urlopen(url, timeout=15) as response:
-        return json.load(response)
+    return _request_json(base_url, parameters)
 
 def get_truck_routes(origin, destination, departure=None):
-    api_key = os.environ.get("TOMTOM_API_KEY")
-
-    if not api_key:
-        raise TomTomKeyMissing("TomTom API key is missing.")
-
     origin_string = f"{origin['latitude']},{origin['longitude']}"
     destination_string = f"{destination['latitude']},{destination['longitude']}"
 
@@ -43,7 +41,6 @@ def get_truck_routes(origin, destination, departure=None):
     )
 
     parameters = {
-        "key": api_key,
         "travelMode": "truck",
         "maxAlternatives": 2,
         "extendedRouteRepresentation": "travelTime",
@@ -56,7 +53,4 @@ def get_truck_routes(origin, destination, departure=None):
         departure_utc = departure.astimezone(timezone.utc)
         parameters["departAt"] = departure_utc.isoformat()
 
-    url = f"{base_url}?{urlencode(parameters)}"
-
-    with urlopen(url, timeout=15) as response:
-        return json.load(response)
+    return _request_json(base_url, parameters)

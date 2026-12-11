@@ -1,3 +1,5 @@
+from urllib.error import URLError
+from ..overlay import corridor_overlay
 from ..geometry import (
     add_checkpoint_etas,
     add_checkpoint_times,
@@ -5,12 +7,13 @@ from ..geometry import (
 )
 from ..weather import add_checkpoint_weather
 from .tomtom import get_truck_routes
+from ..risk import assess_route, recommend_route
 
 
 MAX_CHECKPOINTS_PER_ROUTE = 300
 
 
-def build_trip(origin, destination, departure, spacing_miles):
+def build_trip(origin, destination, departure, spacing_miles, cargo_weight_lb):
     """Build route and checkpoint data for a validated trip request."""
     if spacing_miles not in (10, 25, 50):
         raise ValueError("Checkpoint spacing must be 10, 25, or 50 miles.")
@@ -38,13 +41,20 @@ def build_trip(origin, destination, departure, spacing_miles):
                 "or larger checkpoint spacing."
             )
 
+        progress = provider_route.get("progress") or [
+            {"pointIndex": 0, "travelTimeInSeconds": 0},
+            {"pointIndex": len(points) - 1, "travelTimeInSeconds": provider_route["summary"]["travelTimeInSeconds"]},
+        ]
         checkpoints = add_checkpoint_times(
             points,
             checkpoints,
-            provider_route.get("progress", []),
+            progress,
         )
         checkpoints = add_checkpoint_etas(checkpoints, departure)
-        checkpoints = add_checkpoint_weather(checkpoints)
+        try:
+            checkpoints = add_checkpoint_weather(checkpoints)
+        except (URLError, TimeoutError, KeyError, ValueError, TypeError, IndexError):
+            checkpoints = [{**point, "weather": None} for point in checkpoints]
 
         segments = [
             {
@@ -58,16 +68,18 @@ def build_trip(origin, destination, departure, spacing_miles):
             for index, checkpoint in enumerate(checkpoints[:-1])
         ]
 
-        routes.append(
-            {
-                "geometry": points,
-                "provider_summary": provider_route["summary"],
-                "checkpoints": checkpoints,
-                "segments": segments,
-            }
-        )
+        route = {
+            "geometry": points,
+            "provider_summary": provider_route["summary"],
+            "checkpoints": checkpoints,
+            "segments": segments,
+        }
+
+        routes.append(assess_route(route, cargo_weight_lb))
 
     return {
+        "overlay": corridor_overlay(routes),
         "route_count": len(routes),
         "routes": routes,
+        "recommendation": recommend_route(routes),
     }

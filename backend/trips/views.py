@@ -1,3 +1,4 @@
+from json import JSONDecodeError
 from urllib.error import HTTPError, URLError
 
 from django.http import JsonResponse
@@ -46,6 +47,11 @@ def city_search(request):
         print("TomTom request timed out")
         return JsonResponse(
             {"error": "City search timed out. Please try again."},
+            status=502,
+        )
+    except (JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse(
+            {"error": "City search received an invalid provider response. Please try again."},
             status=502,
         )
 
@@ -145,6 +151,7 @@ def trip(request):
             trip_data["destination"],
             trip_data["departure"],
             trip_data["spacing_miles"],
+            trip_data["cargo_weight_lb"],
         )
     except TomTomKeyMissing:
         return JsonResponse(

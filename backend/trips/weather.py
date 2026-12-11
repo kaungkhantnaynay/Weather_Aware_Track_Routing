@@ -4,6 +4,16 @@ from .services.open_meteo import MAX_LOCATIONS_PER_REQUEST, get_forecasts
 from django.core.cache import cache
 
 
+def forecast_key(location):
+    return f"weather:{location['latitude']}:{location['longitude']}"
+
+
+def liquid_rain(rain, showers):
+    if rain is None or showers is None:
+        return None
+    return rain + showers
+
+
 def match_checkpoint_weather(eta, forecast):
     """Match a checkpoint ETA to the first forecast hour at or after it."""
     if eta.tzinfo is None or eta.utcoffset() is None:
@@ -33,22 +43,18 @@ def match_checkpoint_weather(eta, forecast):
     wind = hourly["wind_speed_10m"][index]
     snowfall = hourly["snowfall"][index]
 
-    liquid_rain = None
-    if rain is not None and showers is not None:
-        liquid_rain = rain + showers
-
     return {
         "forecast_time_utc": forecast_times[index],
         "wind_mph": wind,
-        "liquid_rain_in_per_hour": liquid_rain,
+        "liquid_rain_in_per_hour": liquid_rain(rain, showers),
         "snowfall_in_per_hour": snowfall,
         "source": "Open-Meteo",
     }
 
-def add_checkpoint_weather(checkpoints):
-    """Fetch, cache, and match a forecast for each checkpoint."""
+def forecasts_for_locations(checkpoints):
+    """Fetch unique coordinate forecasts in bounded batches and reuse cached responses."""
     if not checkpoints:
-        return []
+        return {}
 
     forecasts_by_key = {}
     missing_locations = {}
@@ -56,7 +62,7 @@ def add_checkpoint_weather(checkpoints):
     for checkpoint in checkpoints:
         latitude = checkpoint["latitude"]
         longitude = checkpoint["longitude"]
-        key = f"weather:{latitude}:{longitude}"
+        key = forecast_key(checkpoint)
 
         if key in forecasts_by_key or key in missing_locations:
             continue
@@ -81,10 +87,15 @@ def add_checkpoint_weather(checkpoints):
             forecasts_by_key[key] = forecast
             cache.set(key, forecast, timeout=15 * 60)
 
+    return forecasts_by_key
+
+
+def add_checkpoint_weather(checkpoints):
+    forecasts_by_key = forecasts_for_locations(checkpoints)
     result = []
 
     for checkpoint in checkpoints:
-        key = f"weather:{checkpoint['latitude']}:{checkpoint['longitude']}"
+        key = forecast_key(checkpoint)
         weather = match_checkpoint_weather(
             checkpoint["eta_utc"],
             forecasts_by_key[key],
