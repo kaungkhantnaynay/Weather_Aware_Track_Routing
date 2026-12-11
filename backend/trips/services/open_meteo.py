@@ -41,7 +41,7 @@ def get_forecasts(locations):
     }
 
     endpoint = os.environ.get("WEATHER_PROXY_URL", "").strip()
-    headers = {}
+    headers = {"User-Agent": "Routecast/1.0 (weather forecast service)"}
     if endpoint:
         parsed = urlsplit(endpoint)
         token = os.environ.get("WEATHER_PROXY_TOKEN", "")

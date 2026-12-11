@@ -50,6 +50,7 @@ class WeatherProviderDiagnosticsTests(SimpleTestCase):
         get_forecasts([{"latitude": 32.78, "longitude": -96.8}])
         outbound = request.call_args.args[0]
         self.assertEqual(outbound.get_header("Authorization"), "Bearer test-secret")
+        self.assertEqual(outbound.get_header("User-agent"), "Routecast/1.0 (weather forecast service)")
         query = parse_qs(urlsplit(outbound.full_url).query)
         self.assertEqual(query["precipitation_unit"], ["inch"])
         self.assertNotIn("test-secret", outbound.full_url)
