@@ -1,4 +1,4 @@
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from ..overlay import corridor_overlay
 from ..geometry import (
     add_checkpoint_etas,
@@ -51,11 +51,6 @@ def build_trip(origin, destination, departure, spacing_miles, cargo_weight_lb):
             progress,
         )
         checkpoints = add_checkpoint_etas(checkpoints, departure)
-        try:
-            checkpoints = add_checkpoint_weather(checkpoints)
-        except (URLError, TimeoutError, KeyError, ValueError, TypeError, IndexError):
-            checkpoints = [{**point, "weather": None} for point in checkpoints]
-
         segments = [
             {
                 "start_checkpoint": index,
@@ -75,11 +70,35 @@ def build_trip(origin, destination, departure, spacing_miles, cargo_weight_lb):
             "segments": segments,
         }
 
-        routes.append(assess_route(route, cargo_weight_lb))
+        routes.append(route)
+
+    all_checkpoints = [point for route in routes for point in route["checkpoints"]]
+    weather_error = None
+    try:
+        timed_weather = add_checkpoint_weather(all_checkpoints)
+    except (URLError, TimeoutError, KeyError, ValueError, TypeError, IndexError) as error:
+        timed_weather = [{**point, "weather": None} for point in all_checkpoints]
+        weather_error = "Checkpoint forecasts are unavailable. Please try again later."
+        if isinstance(error, HTTPError) and error.code == 429:
+            weather_error = (
+                "Open-Meteo is rate-limiting weather requests. "
+                "Please wait at least one minute before trying again. "
+                "The provider may require a longer reset period."
+            )
+
+    offset = 0
+    for route in routes:
+        count = len(route["checkpoints"])
+        route["checkpoints"] = timed_weather[offset:offset + count]
+        offset += count
+    routes = [assess_route(route, cargo_weight_lb) for route in routes]
+    recommendation = recommend_route(routes)
+    if weather_error:
+        recommendation["explanation"] += " " + weather_error
 
     return {
         "overlay": corridor_overlay(routes),
         "route_count": len(routes),
         "routes": routes,
-        "recommendation": recommend_route(routes),
+        "recommendation": recommendation,
     }

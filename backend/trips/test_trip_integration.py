@@ -26,6 +26,17 @@ class TripIntegrationTests(SimpleTestCase):
             "snowfall": [0] * 49,
         }}
 
+    @patch("trips.services.trip.corridor_overlay", return_value={})
+    @patch("trips.weather.get_forecasts")
+    @patch("trips.services.trip.get_truck_routes")
+    def test_routes_share_one_deduplicated_forecast_batch(self, routing, weather, overlay):
+        routing.return_value = {"routes": [self.route] * 3}
+        weather.side_effect = lambda locations: [self.forecast] * len(locations)
+        data = self.client.get("/api/trip/", self.query).json()
+        self.assertIsNotNone(data["recommendation"]["recommended_index"])
+        self.assertEqual(weather.call_count, 1)
+        self.assertEqual(len(weather.call_args.args[0]), 2)
+
     @patch("trips.weather.get_forecasts")
     def test_overlay_hours_units_missing_and_cache(self, weather):
         self.forecast["hourly"]["showers"][24] = None
