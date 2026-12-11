@@ -1,7 +1,11 @@
 import json
+import logging
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
+
+logger = logging.getLogger(__name__)
 
 MAX_LOCATIONS_PER_REQUEST = 50
 
@@ -23,8 +27,15 @@ def get_forecasts(locations):
 
     url = "https://api.open-meteo.com/v1/forecast?" + urlencode(parameters)
 
-    with urlopen(url, timeout=15) as response:
-        data = json.load(response)
+    try:
+        with urlopen(url, timeout=15) as response:
+            data = json.load(response)
+    except HTTPError as error:
+        logger.warning("Open-Meteo HTTP %s for %s locations", error.code, len(locations))
+        raise
+    except (URLError, TimeoutError) as error:
+        logger.warning("Open-Meteo connection failure: %s", type(error).__name__)
+        raise
 
     # Open-Meteo returns an object for one location and a list for several.
     forecasts = data if isinstance(data, list) else [data]
