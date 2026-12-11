@@ -47,8 +47,14 @@ export default {
     try {
       const response = await fetch(upstream, {
         signal: AbortSignal.timeout(12000),
-        redirect: "error",
+        redirect: "manual",
       });
+      if (response.status >= 300 && response.status < 400) {
+        return Response.json(
+          { error: "Weather provider returned an unexpected redirect." },
+          { status: 502 },
+        );
+      }
       const headers = new Headers({
         "Content-Type": "application/json",
         "Cache-Control": "no-store",
