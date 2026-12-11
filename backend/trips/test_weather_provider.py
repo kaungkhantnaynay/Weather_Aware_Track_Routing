@@ -34,3 +34,32 @@ class WeatherProviderDiagnosticsTests(SimpleTestCase):
             with self.assertRaises(HTTPError):
                 get_forecasts([{"latitude": 32.78, "longitude": -96.8}])
         self.assertEqual(request.call_count, 1)
+
+    @patch.dict("os.environ", {
+        "WEATHER_PROXY_URL": "https://routecast-weather.example.workers.dev/forecast",
+        "WEATHER_PROXY_TOKEN": "test-secret",
+    })
+    @patch("trips.services.open_meteo.urlopen")
+    def test_worker_request_authentication_and_units(self, request):
+        import io
+        import json
+        from urllib.parse import parse_qs, urlsplit
+
+        units = dict(wind_speed_10m="mp/h", rain="inch", showers="inch", snowfall="inch")
+        request.return_value = io.StringIO(json.dumps({"hourly_units": units}))
+        get_forecasts([{"latitude": 32.78, "longitude": -96.8}])
+        outbound = request.call_args.args[0]
+        self.assertEqual(outbound.get_header("Authorization"), "Bearer test-secret")
+        query = parse_qs(urlsplit(outbound.full_url).query)
+        self.assertEqual(query["precipitation_unit"], ["inch"])
+        self.assertNotIn("test-secret", outbound.full_url)
+
+    @patch.dict("os.environ", {
+        "WEATHER_PROXY_URL": "https://unrelated.example/forecast",
+        "WEATHER_PROXY_TOKEN": "test-secret",
+    })
+    @patch("trips.services.open_meteo.urlopen")
+    def test_invalid_worker_destination_is_rejected(self, request):
+        with self.assertRaises(ValueError):
+            get_forecasts([{"latitude": 32.78, "longitude": -96.8}])
+        request.assert_not_called()

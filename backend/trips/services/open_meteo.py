@@ -1,13 +1,14 @@
 import json
 import logging
+import os
 import time
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 
 from django.core.cache import cache
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
-from urllib.request import urlopen
+from urllib.parse import urlencode, urlsplit
+from urllib.request import Request, urlopen
 
 
 logger = logging.getLogger(__name__)
@@ -39,10 +40,33 @@ def get_forecasts(locations):
         "forecast_days": 4,
     }
 
-    url = "https://api.open-meteo.com/v1/forecast?" + urlencode(parameters)
+    endpoint = os.environ.get("WEATHER_PROXY_URL", "").strip()
+    headers = {}
+    if endpoint:
+        parsed = urlsplit(endpoint)
+        token = os.environ.get("WEATHER_PROXY_TOKEN", "")
+        if (
+            parsed.scheme != "https"
+            or not parsed.hostname
+            or not parsed.hostname.endswith(".workers.dev")
+            or parsed.path != "/forecast"
+            or parsed.query
+            or parsed.fragment
+            or parsed.username
+            or parsed.password
+            or parsed.port
+            or not token
+        ):
+            raise ValueError("Configure the Worker HTTPS /forecast URL and WEATHER_PROXY_TOKEN.")
+        headers["Authorization"] = f"Bearer {token}"
+    else:
+        endpoint = "https://api.open-meteo.com/v1/forecast"
+
+    url = endpoint + "?" + urlencode(parameters)
+    request = Request(url, headers=headers)
 
     try:
-        with urlopen(url, timeout=15) as response:
+        with urlopen(request, timeout=15) as response:
             data = json.load(response)
     except HTTPError as error:
         logger.warning("Open-Meteo HTTP %s for %s locations", error.code, len(locations))

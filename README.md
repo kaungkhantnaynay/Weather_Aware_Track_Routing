@@ -91,3 +91,22 @@ The browser keeps using same-origin API paths.
 
 Free backend instances sleep after inactivity. An initial comparison may wait for wake-up.
 Confirm both public URLs and a live comparison after deployment before submitting.
+
+## Cloudflare weather relay
+
+The optional Worker in `cloudflare/weather-worker.mjs` forwards authenticated GET
+requests at `/forecast` to the fixed Open-Meteo forecast endpoint. It accepts at most
+50 matching latitude/longitude pairs and fixes the weather fields, units and time
+window to Routecast's requirements. It forwards provider statuses and Retry-After,
+with a 12-second upstream timeout. Django retains forecast caching and cooldowns.
+
+Deploy that file as a Cloudflare Worker. Add `WEATHER_PROXY_TOKEN` as a Worker secret.
+Set the same secret on the Render backend and set `WEATHER_PROXY_URL` to
+`https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev/forecast`. Django validates the
+HTTPS workers.dev destination before sending the secret in an Authorization header.
+Generate the token with `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`.
+Keep it out of frontend variables, source code and query strings.
+
+When WEATHER_PROXY_URL is empty, Django calls Open-Meteo directly. A configured
+relay requires its token. Open-Meteo's usage limits and licensing still apply.
+Verify a live trip after deploying the Worker and updating Render's settings.
